@@ -4,8 +4,7 @@
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_user, logout_user, login_required, current_user
 
-from database.connection import db
-from database.models import User
+from database.models import get_user_by_login
 
 auth_bp = Blueprint('auth', __name__)
 
@@ -20,7 +19,7 @@ def login():
         password = request.form.get('password', '')
         remember = request.form.get('remember') == 'on'
         
-        user = User.query.filter_by(login=login_input).first()
+        user = get_user_by_login(login_input)
         
         if user and user.check_password(password):
             login_user(user, remember=remember)

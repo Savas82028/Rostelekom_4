@@ -7,8 +7,7 @@ import json
 import requests
 from dotenv import load_dotenv
 
-from database.connection import db
-from database.models import Receipt, AIPrognoz
+from database.models import get_receipts, insert_ai_prognoz
 
 load_dotenv()
 
@@ -21,19 +20,34 @@ DEEPSEEK_URL = "https://api.deepseek.com/v1/chat/completions"
 DEEPSEEK_MODEL = "deepseek-chat"
 
 
+def _format_receipt_date(receipt):
+    """Форматирует дату поступления (поддержка datetime и ISO-строки)."""
+    rd = receipt.receipt_date
+    if rd is None:
+        return '—'
+    if hasattr(rd, 'strftime'):
+        return rd.strftime('%d.%m.%Y')
+    if isinstance(rd, str) and len(rd) >= 10:
+        parts = rd[:10].split('-')
+        if len(parts) == 3:
+            return f"{parts[2]}.{parts[1]}.{parts[0]}"
+        return rd[:10]
+    return str(rd)
+
+
 def generate_ai_prognoz():
     """
     Получает поступления из БД, отправляет в ИИ-API (Groq или DeepSeek),
     сохраняет прогноз в AI_prognoz и возвращает его.
     """
-    receipts = Receipt.query.order_by(Receipt.receipt_date.desc()).limit(50).all()
+    receipts = get_receipts(50)
     
     if not receipts:
         return None, "Нет данных о поступлениях для анализа"
     
     lines = []
     for r in receipts:
-        date_str = r.receipt_date.strftime('%d.%m.%Y') if r.receipt_date else '—'
+        date_str = _format_receipt_date(r)
         lines.append(f"- {r.product_name}: {r.quantity} шт. (дата: {date_str}, поставщик: {r.supplier or '—'})")
     data_text = "\n".join(lines)
     
@@ -60,9 +74,7 @@ def generate_ai_prognoz():
     if prognoz_text is None:
         prognoz_text = _demo_prognoz(receipts, data_text, payment_required=deepseek_402)
     
-    prognoz = AIPrognoz(prognoz_text=prognoz_text)
-    db.session.add(prognoz)
-    db.session.commit()
+    prognoz = insert_ai_prognoz(prognoz_text)
     return prognoz, None
 
 
